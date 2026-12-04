@@ -1,0 +1,16 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Light-mode variant of /static/logo.svg.
+       Same shape, deeper colour stops so the mark reads on a near-white
+       surface (the bright #00ffcc → #00ccff stops in the dark version
+       wash out to ~2:1 contrast on white). Tailwind teal-700 → cyan-700. -->
+  <defs>
+    <linearGradient id="mark-g-light" x1="20" y1="20" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0f766e"/>
+      <stop offset="1" stop-color="#0e7490"/>
+    </linearGradient>
+  </defs>
+  <path d="M 85 30 A 40 40 0 1 0 85 90" fill="none" stroke="url(#mark-g-light)" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="55" cy="52" r="4.5" fill="#0f766e" opacity="0.95"/>
+  <circle cx="68" cy="60" r="3.5" fill="#0e7490" opacity="0.85"/>
+  <circle cx="52" cy="68" r="3" fill="#0d9488" opacity="0.75"/>
+</svg>
