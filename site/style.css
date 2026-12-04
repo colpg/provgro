@@ -143,3 +143,21 @@ th.num, td.num { padding-right: 14px; }
 .placeholder { color: var(--muted); }
 footer { max-width: 880px; margin: 22px auto 0; padding: 18px 24px 56px; border-top: 1px solid var(--rule); font-size: 14.5px; line-height: 1.55; color: var(--muted); }
 footer p { max-width: 720px; margin: 0 0 8px; }
+
+/* ---- section 6, health of the checks */
+.figures.compact { margin-top: 18px; }
+.figures.compact td { font-size: 24px; }
+.checks td, .causes td, .timings td { vertical-align: middle; }
+.checks td.state, .timings td.what { font-family: var(--sans); }
+.checks .slug { display: inline; margin: 0; }
+.state-word { font: 600 12px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.state-word.running { color: var(--unsolved); }
+.state-word.passed { color: var(--solved); }
+.state-word.failed { color: #9b1c1c; }
+.bar.near > span { background: var(--unsolved); }
+.bar.over > span { background: #9b1c1c; }
+td.barcell { min-width: 120px; }
+.causes td.cause { font-weight: 500; }
+.causes td.cause .minor { font-weight: 400; }
+#health .tablewrap { margin-top: 26px; }
+@media (max-width: 640px) { td.barcell { display: none; } .checks td, .causes td, .timings td { font-size: 14px; } }

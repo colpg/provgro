@@ -40,6 +40,7 @@
     <a href="#judged">Method</a>
     <a href="#provers">Credit</a>
     <a href="#part">Taking part</a>
+    <a href="#health">Health</a>
     <a href="#ledger">Ledger</a>
   </nav>
 </header>
@@ -123,12 +124,43 @@
   </dl>
 </section>
 
+<section id="health" aria-labelledby="h-health">
+  <h2 id="h-health"><span class="secno">6</span> Health of the checks</h2>
+  <p>Where work is waiting, and what the judging costs. Everything here is read from public routes, so anyone can see what a maintainer sees. <span id="queue"></span></p>
+  <table class="figures compact" id="queuestats" aria-describedby="cap-queue">
+    <caption id="cap-queue"><span class="runin">Table 4.</span> The queue, now.</caption>
+    <thead><tr><th scope="col">Answers waiting</th><th scope="col">Being judged</th><th scope="col">Longest wait</th><th scope="col">Goal checks running</th><th scope="col">Taking answers</th></tr></thead>
+    <tbody><tr><td data-q="waiting" data-label="Answers waiting">–</td><td data-q="checking" data-label="Being judged">–</td><td data-q="oldest" data-label="Longest wait">–</td><td data-q="goalchecks" data-label="Goal checks running">–</td><td data-q="accepting" data-label="Taking answers">–</td></tr></tbody>
+  </table>
+  <div class="tablewrap">
+    <table class="checks" aria-describedby="cap-checks">
+      <caption id="cap-checks"><span class="runin">Table 5.</span> Each goal's last check. After a goal's statements change, its new problems wait until this check has passed. It builds every answer the goal holds, one after another, and its build stops after 100 minutes: the bar shows how much of that a check used.</caption>
+      <thead><tr><th scope="col">Goal</th><th scope="col">Check</th><th scope="col">Started</th><th scope="col" class="num">Took</th><th scope="col" class="barcol"><span class="vh">Share of 100 minutes</span></th></tr></thead>
+      <tbody id="checks"><tr><td colspan="5" class="placeholder">Reading the checks…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="tablewrap">
+    <table class="causes" aria-describedby="cap-causes">
+      <caption id="cap-causes"><span class="runin">Table 6.</span> Verdicts of the last 24 hours, by outcome. <span id="daynote"></span></caption>
+      <thead><tr><th scope="col">Outcome</th><th scope="col" class="num">Verdicts</th><th scope="col" class="barcol"><span class="vh">Share</span></th></tr></thead>
+      <tbody id="causes"><tr><td colspan="3" class="placeholder">Reading the ledger…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="tablewrap">
+    <table class="timings" aria-describedby="cap-timings">
+      <caption id="cap-timings"><span class="runin">Table 7.</span> What the newest accepted answers cost. An answer is built, and then six kernels judge it one after another; each step has a limit that depends on the problem's level. The bar shows the judging time against its limit.</caption>
+      <thead><tr><th scope="col">Entry</th><th scope="col">Goal and problem</th><th scope="col" class="num">Built in</th><th scope="col" class="num">Judged in</th><th scope="col" class="barcol"><span class="vh">Share of the limit</span></th><th scope="col" class="num">Peak memory</th></tr></thead>
+      <tbody id="timings"><tr><td colspan="6" class="placeholder">Reading the verdicts…</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
 <section id="ledger" aria-labelledby="h-ledger">
-  <h2 id="h-ledger"><span class="secno">6</span> Latest verdicts</h2>
-  <p id="queue">The newest entries of the public ledger.</p>
+  <h2 id="h-ledger"><span class="secno">7</span> Latest verdicts</h2>
+  <p>The newest entries of the public ledger.</p>
   <div class="tablewrap">
     <table class="tape" aria-describedby="cap-tape">
-      <caption id="cap-tape"><span class="runin">Table 4.</span> The newest entries of the ledger, newest first. Times are UTC.</caption>
+      <caption id="cap-tape"><span class="runin">Table 8.</span> The newest entries of the ledger, newest first. Times are UTC.</caption>
       <thead><tr><th scope="col">Entry</th><th scope="col">Time</th><th scope="col">Goal and problem</th><th scope="col">Kind</th><th scope="col">Verdict</th></tr></thead>
       <tbody id="tape"><tr><td colspan="5" class="placeholder">Reading the ledger…</td></tr></tbody>
     </table>

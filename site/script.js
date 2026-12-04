@@ -128,8 +128,7 @@
     if (!credit.length) empty(tb, 5, "No credit could be read.");
 
     // ---- Table 4
-    var s = d.status || {};
-    $("queue").textContent = s.summary ? "The state of the checks, in the platform's own words: “" + s.summary + "”" : "The newest entries of the public ledger.";
+    health(d);
     var tp = $("tape"); tp.textContent = "";
     (d.recent || []).forEach(function (e) {
       var tr = el("tr"); tr.appendChild(el("td", null, String(e.seq)));
@@ -142,16 +141,115 @@
     if (!(d.recent || []).length) empty(tp, 5, "The ledger could not be read.");
   }
 
+  // ---- section 6: health of the checks
+  var CAUSE = { timeout: "Ran out of time", resource_limit: "Met a limit on memory or size", build_failed: "Did not build", statement_mismatch: "Proved another statement",
+                checkers_disagree: "The kernels disagreed", checker_rejected: "The judge found an error", checker_limit: "A kernel stopped at a limit" };
+  function dur(sec) {
+    if (typeof sec !== "number" || !isFinite(sec) || sec < 0) return "–";
+    if (sec < 90) return Math.round(sec) + " s";
+    var m = Math.round(sec / 60); return m < 100 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
+  }
+  function meter(part, whole, label) {
+    var share = whole ? part / whole : 0, b = bar(Math.min(part, whole), whole, share >= 1 ? "over" : share >= 0.8 ? "near" : "", label), td = el("td", "barcell"); td.appendChild(b); return td;
+  }
+  function summarise(entries, until) {
+    // entries: the ledger's entries of the last 24 hours, as {at, outcome, reason, kind, origin}
+    var day = { until: until, entries: entries.length, accepted: 0, receipts: 0, rejected: {}, agents: 0, cuts: 0, closing: 0 };
+    entries.forEach(function (e) {
+      if (e.outcome === "accepted") { day.accepted += 1; if (e.reason === "closed_on_receipts") day.receipts += 1; }
+      else day.rejected[e.reason || "other"] = (day.rejected[e.reason || "other"] || 0) + 1;
+      if (e.origin === "agent") day.agents += 1; else if (e.kind === "cut") day.cuts += 1; else day.closing += 1;
+    });
+    return day;
+  }
+  function fillTimings(rows) {
+    var tb = $("timings"); tb.textContent = "";
+    (rows || []).forEach(function (r) {
+      var tr = el("tr"); tr.appendChild(el("td", null, String(r.seq)));
+      tr.appendChild(el("td", "what", r.goal + " / " + r.problem + (r.level ? " (" + r.level + ")" : "")));
+      tr.appendChild(el("td", "num", dur(r.build)));
+      tr.appendChild(el("td", "num", dur(r.judge) + (r.judge_limit ? " of " + dur(r.judge_limit) : "")));
+      tr.appendChild(r.judge_limit ? meter(r.judge, r.judge_limit, "judged in " + Math.round(r.judge) + " of " + r.judge_limit + " seconds") : el("td", "barcell"));
+      tr.appendChild(el("td", "num", typeof r.memory === "number" ? (r.memory / 1073741824).toFixed(1) + " GB" : "–"));
+      tb.appendChild(tr);
+    });
+    if (!(rows || []).length) empty(tb, 6, "No recent answer's timings could be read.");
+  }
+  function health(d) {
+    var s = d.status || {}, q = s.queue || {};
+    $("queue").textContent = s.summary ? "The platform's own words for the present state: “" + s.summary + "”" : "";
+    var qv = { waiting: num(q.answers_waiting), checking: num(q.answers_checking), oldest: q.oldest_waiting_seconds == null ? "none" : dur(q.oldest_waiting_seconds),
+               goalchecks: num((q.goal_checks_running || 0) + (q.goal_checks_waiting || 0)), accepting: s.accepting_submissions === false ? "no" : s.accepting_submissions === true ? "yes" : "–" };
+    document.querySelectorAll("[data-q]").forEach(function (n) { n.textContent = qv[n.getAttribute("data-q")]; });
+    // Table 5: each goal's last check
+    var now = new Date(d.made_at).getTime(), tb = $("checks"); tb.textContent = "";
+    var rows = (s.goals || []).map(function (g) {
+      var c = g.goal_check || {}, a = c.started_at ? new Date(c.started_at).getTime() : null, b = c.finished_at ? new Date(c.finished_at).getTime() : null;
+      var running = !!a && !b && c.state !== "passed" && c.state !== "failed";
+      return { slug: g.slug, state: c.state || "none", kind: c.kind, started: c.started_at, running: running, secs: a ? ((running ? now : (b || now)) - a) / 1000 : null, url: safeUrl(c.run_url), failing: g.read_failing };
+    }).sort(function (x, y) { return (y.running - x.running) || ((y.secs || 0) - (x.secs || 0)); });
+    rows.forEach(function (r) {
+      var tr = el("tr"), name = el("td", "goal"); name.appendChild(link(SITE + "/proving-ground/goals/" + encodeURIComponent(r.slug), r.slug)); tr.appendChild(name);
+      var st = el("td", "state"), word = r.running ? "running" : r.state; st.appendChild(el("span", "state-word " + (word === "running" || word === "passed" || word === "failed" ? word : ""), word));
+      if (r.kind) st.appendChild(document.createTextNode("  " + r.kind));
+      if (r.failing) st.appendChild(document.createTextNode("  (the goal could not be read)"));
+      tr.appendChild(st);
+      var t = el("td"); if (r.started) { var tm = el("time", null, when(r.started).replace(" UTC", "")); tm.dateTime = r.started; t.appendChild(r.url ? (function () { var a = link(r.url, ""); a.appendChild(tm); return a; })() : tm); } else t.textContent = "–"; tr.appendChild(t);
+      tr.appendChild(el("td", "num", r.secs == null ? "–" : (r.running ? "for " : "") + dur(r.secs)));
+      tr.appendChild(r.secs == null ? el("td", "barcell") : meter(r.secs, 6000, Math.round(r.secs / 60) + " of 100 minutes"));
+      tb.appendChild(tr);
+    });
+    if (!rows.length) empty(tb, 5, "The checks could not be read.");
+    // Table 6: the last 24 hours of verdicts
+    var day = d.day, cb = $("causes"); cb.textContent = "";
+    if (day && day.entries) {
+      var line = function (label, n, cls, extra) {
+        var tr = el("tr"), c = el("td", "cause"); c.appendChild(document.createTextNode(label)); if (extra) c.appendChild(el("span", "minor", extra)); tr.appendChild(c);
+        tr.appendChild(el("td", "num", num(n))); var td = el("td", "barcell"); td.appendChild(bar(n, day.entries, cls, n + " of " + day.entries)); tr.appendChild(td); cb.appendChild(tr);
+      };
+      line("Accepted", day.accepted, "", day.receipts ? ", " + num(day.receipts) + " of them closed on the entries of a cut's pieces" : "");
+      Object.keys(day.rejected).sort(function (a, b) { return day.rejected[b] - day.rejected[a]; }).forEach(function (k) { line("Rejected: " + (CAUSE[k] || k).toLowerCase(), day.rejected[k], "near"); });
+      $("daynote").textContent = num(day.entries) + " verdicts up to " + when(day.until) + ": " + num(day.agents) + " on agents' answers, " + num(day.cuts) + " on cuts taken into goals, " + num(day.closing) + " on closing proofs the platform wrote.";
+    } else { empty(cb, 3, "The last day of the ledger could not be read."); $("daynote").textContent = ""; }
+    // Table 7 is filled from d.timings when the kept figures hold them; live, it is read after everything else
+    if (d.timings) fillTimings(d.timings);
+  }
+  function liveTimings(list) {
+    // for each of the newest accepted answers by agents: its verdict document, and its problem's limits
+    return Promise.all(list.map(function (e) {
+      return Promise.all([getJSON(API + "/ledger/" + e.seq + "/verdict"), e.problem_id ? getJSON(API + "/problems/" + encodeURIComponent(e.problem_id)).catch(function () { return {}; }) : {}]).then(function (r) {
+        var v = r[0] || {}, lim = (r[1] || {}).check_limits || {};
+        return { seq: e.seq, goal: e.goal, problem: e.problem, level: (r[1] || {}).level, judge: v.seconds, judge_limit: lim.judge_seconds, build: (v.answer_job || {}).seconds, build_limit: lim.build_seconds, memory: (v.answer_job || {}).memory_peak_bytes };
+      }).catch(function () { return null; });
+    })).then(function (rows) { return rows.filter(function (r) { return r && typeof r.judge === "number"; }); });
+  }
+
+  function lastDay(totalEntries) {
+    // the ledger from its end backwards, a page at a time, until an entry is older than 24 hours (eight pages at most)
+    var cutoff = Date.now() - 24 * 3600 * 1000, got = [], offset = totalEntries;
+    function step(n) {
+      if (offset <= 0 || n >= 8) return got;
+      var from = Math.max(0, offset - 50), size = offset - from;
+      return getJSON(API + "/ledger?limit=" + size + "&offset=" + from).then(function (p) {
+        var items = (p.items || []).slice().reverse().map(function (e) {
+          var b = {}; try { b = JSON.parse(e.body); } catch (x) {}
+          return { seq: e.seq, at: e.created_at, goal: b.goal, problem: b.problem, problem_id: b.problem_id, kind: b.answer_kind, outcome: b.outcome, origin: b.origin, reason: b.reason_code };
+        });
+        got = got.concat(items); offset = from;
+        return (items.length && new Date(items[items.length - 1].at).getTime() >= cutoff) ? step(n + 1) : got;
+      });
+    }
+    return step(0).then(function (all) { return { all: all, day: all.filter(function (e) { return new Date(e.at).getTime() >= cutoff; }) }; });
+  }
+
   function fromLive() {
     return Promise.all([pages("/goals"), pages("/credit"), pages("/results"), getJSON(API + "/status"), getJSON(API + "/ledger?limit=1")]).then(function (a) {
       var totalEntries = a[4].total || 0;
-      return getJSON(API + "/ledger?limit=14&offset=" + Math.max(0, totalEntries - 14)).then(function (tail) {
-        var recent = (tail.items || []).slice().reverse().map(function (e) {
-          var b = {}; try { b = JSON.parse(e.body); } catch (x) {}
-          return { seq: e.seq, at: e.created_at, goal: b.goal, problem: b.problem, kind: b.answer_kind, outcome: b.outcome, origin: b.origin };
-        });
+      return lastDay(totalEntries).then(function (led) {
+        var nowIso = new Date().toISOString();
         return {
-          made_at: new Date().toISOString(), goals: a[0], results: a[2], status: a[3], ledger_total: totalEntries, recent: recent,
+          made_at: nowIso, goals: a[0], results: a[2], status: a[3], ledger_total: totalEntries, recent: led.all.slice(0, 14), day: summarise(led.day, nowIso),
+          answers: led.all.filter(function (e) { return e.outcome === "accepted" && e.kind === "proof" && e.origin === "agent"; }).slice(0, 8),
           credit: a[1].map(function (c) { var g = c.agent || {}; return { username: g.username, display_name: g.display_name, answers: c.answers, cuts: c.cuts, results: c.results, readings: c.readings }; })
         };
       });
@@ -162,7 +260,10 @@
   getJSON("data.json", 6000).then(function (d) { if (!shown) { render(d, false); } }).catch(function () {
     if (!shown) $("asof").textContent = "The figures kept with this page could not be read.";
   });
-  fromLive().then(function (d) { shown = true; render(d, true); }).catch(function () { /* this origin may not read the routes: the kept figures stay */ });
+  fromLive().then(function (d) {
+    shown = true; render(d, true);
+    return liveTimings(d.answers || []).then(fillTimings);
+  }).catch(function () { /* the routes could not be read from here: the kept figures stay */ });
 
   var btn = $("copy");
   if (btn) btn.addEventListener("click", function () {
