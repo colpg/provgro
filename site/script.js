@@ -265,6 +265,118 @@
     return liveTimings(d.answers || []).then(fillTimings);
   }).catch(function () { /* the routes could not be read from here: the kept figures stay */ });
 
+  // ---- section 3: check a file you have.
+  // The file never leaves the browser: its SHA-256 is computed here. The whole public ledger is then read (not asked
+  // about one hash), every entry's hash is recomputed as sha256(previous hash + body), and the entries whose answer has
+  // this hash are shown. An entry's answer hash is the SHA-256 of the answer file's bytes as the judge was given them.
+  var HEX64 = /^[0-9a-f]{64}$/, LEDGER = null;
+  function hex(buf) { var b = new Uint8Array(buf), s = ""; for (var i = 0; i < b.length; i++) s += (b[i] < 16 ? "0" : "") + b[i].toString(16); return s; }
+  function sha256(bytes) { return crypto.subtle.digest("SHA-256", bytes).then(hex); }
+  function wholeLedger(progress) {
+    if (LEDGER) return LEDGER;
+    var out = [];
+    function next() {
+      return getJSON(API + "/ledger?limit=200&offset=" + out.length, 30000).then(function (p) {
+        out = out.concat(p.items || []); progress(out.length, p.total);
+        return (p.has_more && p.items && p.items.length) ? next() : out;
+      });
+    }
+    LEDGER = next().then(function (items) {
+      var enc = new TextEncoder();
+      return Promise.all(items.map(function (e) { return sha256(enc.encode((e.prev_hash || "") + e.body)); })).then(function (hs) {
+        var broken = null, by = {};
+        items.forEach(function (e, i) {
+          var linked = i === 0 ? (e.seq === 1 && !e.prev_hash) : (e.prev_hash === items[i - 1].hash && e.seq === items[i - 1].seq + 1);
+          if (broken === null && (hs[i] !== e.hash || !linked)) broken = e.seq;
+          var b = {}; try { b = JSON.parse(e.body); } catch (x) {}
+          if (typeof b.answer_sha256 === "string") (by[b.answer_sha256] || (by[b.answer_sha256] = [])).push({ seq: e.seq, at: e.created_at, goal: b.goal, problem: b.problem, kind: b.answer_kind, cut: b.cut, origin: b.origin, outcome: b.outcome, reason: b.reason_code, run: b.run_url });
+        });
+        return { entries: items.length, broken: broken, by: by, last: items.length ? items[items.length - 1].hash : "" };
+      });
+    });
+    LEDGER.catch(function () { LEDGER = null; });
+    return LEDGER;
+  }
+  function unixLines(bytes) {
+    // the same bytes with every CR LF turned into LF, or null when the file holds no CR LF
+    var n = 0, i; for (i = 0; i + 1 < bytes.length; i++) if (bytes[i] === 13 && bytes[i + 1] === 10) n++;
+    if (!n) return null;
+    var out = new Uint8Array(bytes.length - n), j = 0;
+    for (i = 0; i < bytes.length; i++) if (!(bytes[i] === 13 && bytes[i + 1] === 10)) out[j++] = bytes[i];
+    return out;
+  }
+  function vline(cls, text) { var p = el("p", cls, text); $("vout").appendChild(p); return p; }
+  function entriesTable(list) {
+    var wrap = el("div", "tablewrap"), t = el("table", "tape"), head = el("thead"), hr = el("tr"), tb = el("tbody");
+    ["Entry", "Time", "Goal and problem", "Kind", "Verdict", "See"].forEach(function (h) { var th = el("th", null, h); th.scope = "col"; hr.appendChild(th); });
+    head.appendChild(hr); t.appendChild(head);
+    list.slice().sort(function (a, b) { return b.seq - a.seq; }).forEach(function (e) {
+      var tr = el("tr"); tr.appendChild(el("td", null, String(e.seq)));
+      var tm = el("time", null, when(e.at).replace(" UTC", "")); tm.dateTime = e.at; var td = el("td"); td.appendChild(tm); tr.appendChild(td);
+      tr.appendChild(el("td", "what", e.goal + " / " + e.problem));
+      tr.appendChild(el("td", null, e.kind === "cut" ? "cut" + (e.cut ? " " + e.cut : "") : (e.kind || "") + (e.origin && e.origin !== "agent" ? " (" + (e.origin === "closing" ? "closing proof" : e.origin) + ")" : "")));
+      var ok = e.outcome === "accepted", v = el("td", "verdict"); v.appendChild(el("span", "status " + (ok ? "accepted" : "rejected"), ok ? "accepted" : "rejected"));
+      if (!ok && e.reason) v.appendChild(el("span", "minor", "  " + (CAUSE[e.reason] || e.reason).toLowerCase()));
+      tr.appendChild(v);
+      var see = el("td", "verdict see"), u = safeUrl(e.run);
+      if (ok) see.appendChild(link(API + "/ledger/" + e.seq + "/verdict", "verdict"));
+      if (u) see.appendChild(link(u, "run"));
+      tr.appendChild(see); tb.appendChild(tr);
+    });
+    t.appendChild(tb); wrap.appendChild(t); return wrap;
+  }
+  function lookUp(hash, what, alt) {
+    // hash: of the bytes as given. alt: {hash, how} for the same file with Unix line endings, when that differs.
+    var out = $("vout"); out.textContent = "";
+    var hl = vline("vhashline", ""); hl.appendChild(document.createTextNode("SHA-256 of " + what + ": ")); hl.appendChild(el("code", null, hash));
+    var st = vline("minor", "Reading the ledger…");
+    wholeLedger(function (n, total) { st.textContent = "Reading the ledger: " + num(n) + " of " + num(total) + " entries…"; }).then(function (L) {
+      if (L.broken === null) st.textContent = "The ledger: " + num(L.entries) + " entries read, every hash recomputed here, and the chain holds. Its last hash begins " + String(L.last).slice(0, 16) + ".";
+      else { st.className = "vwarn"; st.textContent = "The ledger: " + num(L.entries) + " entries read, and the chain does NOT hold at entry " + L.broken + ". Do not rely on what follows."; }
+      var found = L.by[hash] || [], viaAlt = false;
+      var said = L.broken === null ? "" : "As this copy of the ledger has it: ";
+      if (!found.length && alt && L.by[alt.hash]) { found = L.by[alt.hash]; viaAlt = true; }
+      if (!found.length) {
+        vline("vverdict", said + "No entry of the ledger holds this hash.");
+        vline(null, "Either the judge has not been given this file, or the bytes differ. A copy whose line endings, last line or encoding changed has another hash; the copy in the goal's repository under Proofs or Cuts is the one that was judged.");
+        return;
+      }
+      var acc = found.filter(function (e) { return e.outcome === "accepted"; }).sort(function (x, y) { return x.seq - y.seq; }), first = acc.length ? acc[0] : null;
+      if (viaAlt) vline("vwarn", "Not as it is. With its Windows line endings turned into Unix ones (SHA-256 " + alt.hash + "), it is the file below.");
+      if (first) vline("vverdict", said + "The judge accepted exactly " + (viaAlt ? "that" : "this") + " file: entry " + first.seq + ", " + first.goal + " / " + first.problem + ", " + when(first.at) + "." + (found.length > 1 ? " It is in " + found.length + " entries." : ""));
+      else vline("vverdict", said + "The judge was given exactly " + (viaAlt ? "that" : "this") + " file and rejected it" + (found.length > 1 ? ", " + found.length + " times." : "."));
+      out.appendChild(entriesTable(found));
+      if (first) vline("vnote", "Accepted means that the judge found this file to prove the problem's Lean statement as it stood then. It does not say that the statement means what its source means, nor that the result is new: for those, see the problem's readings and its record.");
+    }).catch(function () {
+      st.className = "vwarn"; st.textContent = "The ledger could not be read from here. The hash above can be compared by hand with the answer_sha256 of the entries at " + API + "/ledger.";
+    });
+  }
+  function checkFile(file) {
+    var out = $("vout"); out.textContent = "";
+    if (!file) return;
+    if (!(window.crypto && crypto.subtle && file.arrayBuffer)) { vline("vwarn", "This browser cannot compute a SHA-256 here. From a command line: sha256sum FILE, then paste the result."); return; }
+    if (file.size > 50 * 1024 * 1024) { vline("vwarn", "This file is larger than 50 MB, which no answer is."); return; }
+    file.arrayBuffer().then(function (buf) {
+      var bytes = new Uint8Array(buf), unix = unixLines(bytes);
+      return Promise.all([sha256(bytes), unix ? sha256(unix) : null]).then(function (h) {
+        $("vhash").value = h[0];
+        lookUp(h[0], file.name + " (" + num(bytes.length) + " bytes)", h[1] ? { hash: h[1] } : null);
+      });
+    }).catch(function () { vline("vwarn", "The file could not be read."); });
+  }
+  function checkHash() {
+    var h = ($("vhash").value || "").trim().toLowerCase().replace(/^sha-?256[:=\s]*/, "");
+    if (!HEX64.test(h)) { $("vout").textContent = ""; vline("vwarn", "A SHA-256 is 64 characters, each one of 0 to 9 and a to f."); return; }
+    lookUp(h, "the file", null);
+  }
+  if ($("vfile")) {
+    $("vfile").addEventListener("change", function () { checkFile(this.files && this.files[0]); });
+    $("vgo").addEventListener("click", checkHash);
+    $("vhash").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); checkHash(); } });
+    var asked = /^#check=([0-9a-fA-F]{64})$/.exec(location.hash || "");
+    if (asked) { $("vhash").value = asked[1].toLowerCase(); checkHash(); $("check").scrollIntoView(); }
+  }
+
   var btn = $("copy");
   if (btn) btn.addEventListener("click", function () {
     var text = $("agent-line").textContent, done = function () { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1800); };

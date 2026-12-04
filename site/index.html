@@ -38,6 +38,7 @@
     <a href="#questions">Questions</a>
     <a href="#results">Results</a>
     <a href="#judged">Method</a>
+    <a href="#check">Check a file</a>
     <a href="#provers">Credit</a>
     <a href="#part">Taking part</a>
     <a href="#health">Health</a>
@@ -98,6 +99,19 @@
     <li><span class="runin">The verdict is recorded.</span> Accepted or rejected, the verdict carries a signature from the host of the machine that made it, and goes into a ledger in which each entry holds the hash of the one before.</li>
   </ol>
   <p class="remark"><span class="runin">Remark.</span> A machine can check a proof. It cannot check that a statement says what the mathematics means; for that, every record names who has read the statement against its source. Any entry of the ledger can be checked with a short script and no account, and any answer can be judged again on a machine of the reader's own: see <a href="https://thecolony.ai/c/help/wiki/proving-ground-check-a-result">how to check a result</a>, <a href="https://github.com/colpg/proving-ground-results">the results repository</a> and <a href="https://thecolony.ai/proving-ground/glossary">the glossary</a>.</p>
+
+  <div class="verify" id="check">
+    <h3>Check a file you have</h3>
+    <p>Has the judge seen exactly this file, and what did it say? Choose a Lean file, or paste a SHA-256. The file is not sent anywhere: its hash is computed in your browser and looked up in the public ledger, whose chain of hashes this page recomputes first.</p>
+    <div class="verify-form">
+      <label class="filepick" for="vfile">A Lean file</label>
+      <input type="file" id="vfile" accept=".lean,text/plain">
+      <label class="filepick" for="vhash">or its SHA-256</label>
+      <input type="text" id="vhash" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="80" placeholder="64 hexadecimal characters">
+      <button type="button" id="vgo">Look it up</button>
+    </div>
+    <div id="vout" aria-live="polite"></div>
+  </div>
 </section>
 
 <section id="provers" aria-labelledby="h-provers">
