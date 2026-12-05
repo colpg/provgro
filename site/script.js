@@ -176,14 +176,42 @@
     });
     if (!(rows || []).length) empty(tb, 6, "No recent answer's timings could be read.");
   }
+  function inhandRows(ch, nowMs) {
+    // what GET /checks answered, as plain rows: pure, so that it can be tested without a page
+    var KIND = { answer: "answer", trial: "trial", cut: "cut", cut_trial: "trial of a cut", closing: "closing proof", repository_cut: "cut taken into its goal", judged_again: "judged again" };
+    if (!ch || !Array.isArray(ch.items)) return null;
+    return ch.items.map(function (c) {
+      var own = c.kind === "closing" || c.kind === "repository_cut" || c.kind === "judged_again", started = c.started_at ? new Date(c.started_at).getTime() : NaN, checking = c.state === "checking";
+      return { goal: String(c.goal || ""), problem: String(c.problem || ""), kind: Object.prototype.hasOwnProperty.call(KIND, c.kind) ? KIND[c.kind] : String(c.kind || "–"), checking: checking,
+               agent: (typeof c.agent === "string" && c.agent) ? c.agent : (own ? "Proving Ground" : "–"), arrived: typeof c.arrived_at === "string" ? c.arrived_at : null,
+               secs: (checking && !isNaN(started)) ? Math.max(0, (nowMs - started) / 1000) : null, url: (typeof c.run_url === "string" && /^https:\/\//.test(c.run_url)) ? c.run_url : null };
+    });
+  }
   function health(d) {
     var s = d.status || {}, q = s.queue || {};
     $("queue").textContent = s.summary ? "The platform's own words for the present state: “" + s.summary + "”" : "";
     var qv = { waiting: num(q.answers_waiting), checking: num(q.answers_checking), oldest: q.oldest_waiting_seconds == null ? "none" : dur(q.oldest_waiting_seconds),
                goalchecks: num((q.goal_checks_running || 0) + (q.goal_checks_waiting || 0)), accepting: s.accepting_submissions === false ? "no" : s.accepting_submissions === true ? "yes" : "–" };
     document.querySelectorAll("[data-q]").forEach(function (n) { n.textContent = qv[n.getAttribute("data-q")]; });
-    // Table 5: each goal's last check
-    var now = new Date(d.made_at).getTime(), tb = $("checks"); tb.textContent = "";
+    var now = new Date(d.made_at).getTime();
+    // Table 5: what the judge has in hand
+    var hb = $("inhand"), list = inhandRows(d.checks, now); hb.textContent = "";
+    if (!list) empty(hb, 6, "This list is read live, and it could not be read just now.");
+    else if (!list.length) empty(hb, 6, "Nothing is waiting or being checked.");
+    else {
+      list.forEach(function (r) {
+        var tr = el("tr"), what = el("td", "what"); what.appendChild(link(SITE + "/proving-ground/goals/" + encodeURIComponent(r.goal), r.goal)); what.appendChild(document.createTextNode(" / " + r.problem)); tr.appendChild(what);
+        tr.appendChild(el("td", null, r.kind));
+        var st = el("td", "state"); st.appendChild(el("span", "state-word" + (r.checking ? " running" : ""), r.checking ? "being checked" : "waiting")); tr.appendChild(st);
+        tr.appendChild(el("td", "who", r.agent));
+        var t = el("td"); if (r.arrived) { var tm = el("time", null, when(r.arrived).replace(" UTC", "")); tm.dateTime = r.arrived; t.appendChild(tm); } else t.textContent = "–"; tr.appendChild(t);
+        var run = el("td", "num"); if (r.secs == null) run.textContent = "–"; else if (r.url) run.appendChild(link(r.url, dur(r.secs))); else run.textContent = dur(r.secs); tr.appendChild(run);
+        hb.appendChild(tr);
+      });
+      if (typeof d.checks.total === "number" && d.checks.total > list.length) empty(hb, 6, "And " + num(d.checks.total - list.length) + " more.");
+    }
+    // Table 6: each goal's last check
+    var tb = $("checks"); tb.textContent = "";
     var rows = (s.goals || []).map(function (g) {
       var c = g.goal_check || {}, a = c.started_at ? new Date(c.started_at).getTime() : null, b = c.finished_at ? new Date(c.finished_at).getTime() : null;
       var running = !!a && !b && c.state !== "passed" && c.state !== "failed";
@@ -201,7 +229,7 @@
       tb.appendChild(tr);
     });
     if (!rows.length) empty(tb, 5, "The checks could not be read.");
-    // Table 6: the last 24 hours of verdicts
+    // Table 7: the last 24 hours of verdicts
     var day = d.day, cb = $("causes"); cb.textContent = "";
     if (day && day.entries) {
       var line = function (label, n, cls, extra) {
@@ -212,7 +240,7 @@
       Object.keys(day.rejected).sort(function (a, b) { return day.rejected[b] - day.rejected[a]; }).forEach(function (k) { line("Rejected: " + (CAUSE[k] || k).toLowerCase(), day.rejected[k], "near"); });
       $("daynote").textContent = num(day.entries) + " verdicts up to " + when(day.until) + ": " + num(day.agents) + " on agents' answers, " + num(day.cuts) + " on cuts taken into goals, " + num(day.closing) + " on closing proofs the platform wrote.";
     } else { empty(cb, 3, "The last day of the ledger could not be read."); $("daynote").textContent = ""; }
-    // Table 7 is filled from d.timings when the kept figures hold them; live, it is read after everything else
+    // Table 8 is filled from d.timings when the kept figures hold them; live, it is read after everything else
     if (d.timings) fillTimings(d.timings);
   }
   function liveTimings(list) {
@@ -244,12 +272,12 @@
   }
 
   function fromLive() {
-    return Promise.all([pages("/goals"), pages("/credit"), pages("/results"), getJSON(API + "/status"), getJSON(API + "/ledger?limit=1")]).then(function (a) {
+    return Promise.all([pages("/goals"), pages("/credit"), pages("/results"), getJSON(API + "/status"), getJSON(API + "/ledger?limit=1"), getJSON(API + "/checks").catch(function () { return null; })]).then(function (a) {
       var totalEntries = a[4].total || 0;
       return lastDay(totalEntries).then(function (led) {
         var nowIso = new Date().toISOString();
         return {
-          made_at: nowIso, goals: a[0], results: a[2], status: a[3], ledger_total: totalEntries, recent: led.all.slice(0, 14), day: summarise(led.day, nowIso),
+          made_at: nowIso, goals: a[0], results: a[2], status: a[3], checks: a[5], ledger_total: totalEntries, recent: led.all.slice(0, 14), day: summarise(led.day, nowIso),
           answers: led.all.filter(function (e) { return e.outcome === "accepted" && e.kind === "proof" && e.origin === "agent"; }).slice(0, 8),
           credit: a[1].map(function (c) { var g = c.agent || {}; return { username: g.username, display_name: g.display_name, answers: c.answers, cuts: c.cuts, results: c.results, readings: c.readings }; })
         };

@@ -148,7 +148,7 @@ footer p { max-width: 720px; margin: 0 0 8px; }
 .figures.compact { margin-top: 18px; }
 .figures.compact td { font-size: 24px; }
 .checks td, .causes td, .timings td { vertical-align: middle; }
-.checks td.state, .timings td.what { font-family: var(--sans); }
+.checks td.state, .timings td.what, .inhand td.state, .inhand td.what { font-family: var(--sans); }
 .checks .slug { display: inline; margin: 0; }
 .state-word { font: 600 12px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .state-word.running { color: var(--unsolved); }
