@@ -34,7 +34,8 @@
     }
     return next();
   }
-  function total(counts) { var n = 0; for (var k in counts) if (k !== "withdrawn") n += counts[k]; return n; }
+  // A problem that is not needed (a piece of a cut whose parent closed another way) belongs to no bar and to no total.
+  function total(counts) { var n = 0; for (var k in counts) if (k !== "withdrawn" && k !== "not_needed") n += counts[k]; return n; }
   function bar(done, n, cls, label) {
     var b = el("div", "bar" + (cls ? " " + cls : "")), fill = el("span"); fill.style.width = (n ? Math.round(1000 * done / n) / 10 : 0) + "%"; b.appendChild(fill);
     b.setAttribute("role", "img"); b.setAttribute("aria-label", label); return b;
